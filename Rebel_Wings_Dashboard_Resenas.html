@@ -461,6 +461,71 @@
 </style>
 </head>
 <body>
+<!-- === INICIO BLOQUE SEGURIDAD (NO TOCA CÓDIGO EXISTENTE) === -->
+<style>
+  #rw-lock-overlay {
+    position: fixed; inset: 0; background: #1d1e2c; z-index: 999999;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .rw-lock-box {
+    background: #fff; border-radius: 12px; padding: 32px 28px; width: 100%; max-width: 380px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.35); text-align: center;
+  }
+  .rw-lock-box h2 { font-size: 20px; color: #2b2d42; margin-bottom: 6px; }
+  .rw-lock-box p { font-size: 13px; color: #666; margin-bottom: 18px; }
+  .rw-lock-box input {
+    width: 100%; padding: 11px 12px; border: 1px solid #ddd; border-radius: 6px;
+    font-size: 15px; margin-bottom: 12px;
+  }
+  .rw-lock-box button {
+    width: 100%; padding: 11px; background: #e63946; color: #fff; border: none;
+    border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .rw-lock-box button:hover { background: #c62839; }
+  #rw-lock-err { color: #e63946; font-size: 13px; margin-top: 10px; display: none; }
+  #rw-pass-toolbar {
+    position: fixed; top: 14px; right: 18px; z-index: 9999; display: none; gap: 8px;
+  }
+  .rw-pass-btn {
+    background: rgba(43, 45, 66, 0.9); color: #fff; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  }
+  .rw-pass-btn:hover { background: #e63946; }
+  #rw-change-modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 999998;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+</style>
+
+<div id="rw-lock-overlay">
+  <div class="rw-lock-box">
+    <h2>🔒 Acceso Restringido</h2>
+    <p>Rebel Wings — Dashboard de Reseñas</p>
+    <input type="password" id="rw-lock-input" placeholder="Ingresa la contraseña" autocomplete="current-password" />
+    <button type="button" id="rw-lock-submit">Entrar</button>
+    <div id="rw-lock-err">Contraseña incorrecta</div>
+  </div>
+</div>
+
+<div id="rw-pass-toolbar">
+  <button type="button" class="rw-pass-btn" id="rw-open-change">🔑 Cambiar contraseña</button>
+  <button type="button" class="rw-pass-btn" id="rw-lock-now">🔒 Bloquear</button>
+</div>
+
+<div id="rw-change-modal">
+  <div class="rw-lock-box">
+    <h2>🔑 Cambiar Contraseña</h2>
+    <p>Actualiza la clave de acceso al dashboard</p>
+    <input type="password" id="rw-old-pass" placeholder="Contraseña actual" />
+    <input type="password" id="rw-new-pass" placeholder="Nueva contraseña (mín. 6 caracteres)" />
+    <input type="password" id="rw-confirm-pass" placeholder="Confirmar nueva contraseña" />
+    <button type="button" id="rw-save-pass">Guardar nueva contraseña</button>
+    <button type="button" id="rw-cancel-change" style="background:#8a8d99;margin-top:8px;">Cancelar</button>
+    <div id="rw-change-msg" style="font-size:13px;margin-top:10px;display:none;"></div>
+  </div>
+</div>
+<!-- === FIN BLOQUE SEGURIDAD === -->
 <div class="container">
   <div class="header">
     <h1>🔥 Rebel Wings - Dashboard de Reseñas</h1>
@@ -5645,6 +5710,98 @@ async function loadRRData() {
     // Rebel Rewards carga al final (necesita window._quejasMapaZona) y de forma
     // independiente: si algo falla antes en la cadena, igual intenta cargar.
     .finally(() => loadRewardsData());
+</script>
+<!-- === LÓGICA DE CONTRASEÑA AISLADA === -->
+<script>
+(function () {
+  const PASS_DEFAULT = '@c$Nf!@PsXv=';
+  const STORAGE_KEY = 'rw_dashboard_pass_v1';
+  const SESSION_KEY = 'rw_dashboard_unlocked';
+
+  function getPassActual() {
+    return localStorage.getItem(STORAGE_KEY) || PASS_DEFAULT;
+  }
+
+  const overlay = document.getElementById('rw-lock-overlay');
+  const toolbar = document.getElementById('rw-pass-toolbar');
+  const input = document.getElementById('rw-lock-input');
+  const err = document.getElementById('rw-lock-err');
+
+  function desbloquear() {
+    sessionStorage.setItem(SESSION_KEY, '1');
+    overlay.style.display = 'none';
+    toolbar.style.display = 'flex';
+    err.style.display = 'none';
+    input.value = '';
+  }
+
+  function bloquear() {
+    sessionStorage.removeItem(SESSION_KEY);
+    overlay.style.display = 'flex';
+    toolbar.style.display = 'none';
+    input.focus();
+  }
+
+  function validarEntrada() {
+    if (input.value === getPassActual()) {
+      desbloquear();
+    } else {
+      err.style.display = 'block';
+      input.value = '';
+      input.focus();
+    }
+  }
+
+  if (sessionStorage.getItem(SESSION_KEY) === '1') {
+    desbloquear();
+  }
+
+  document.getElementById('rw-lock-submit').addEventListener('click', validarEntrada);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') validarEntrada(); });
+  document.getElementById('rw-lock-now').addEventListener('click', bloquear);
+
+  const modal = document.getElementById('rw-change-modal');
+  const msg = document.getElementById('rw-change-msg');
+
+  document.getElementById('rw-open-change').addEventListener('click', function () {
+    document.getElementById('rw-old-pass').value = '';
+    document.getElementById('rw-new-pass').value = '';
+    document.getElementById('rw-confirm-pass').value = '';
+    msg.style.display = 'none';
+    modal.style.display = 'flex';
+  });
+
+  document.getElementById('rw-cancel-change').addEventListener('click', function () {
+    modal.style.display = 'none';
+  });
+
+  document.getElementById('rw-save-pass').addEventListener('click', function () {
+    const oldP = document.getElementById('rw-old-pass').value;
+    const newP = document.getElementById('rw-new-pass').value.trim();
+    const confP = document.getElementById('rw-confirm-pass').value.trim();
+
+    msg.style.display = 'block';
+    msg.style.color = '#e63946';
+
+    if (oldP !== getPassActual()) {
+      msg.textContent = 'La contraseña actual no coincide.';
+      return;
+    }
+    if (newP.length < 6) {
+      msg.textContent = 'La nueva contraseña debe tener al menos 6 caracteres.';
+      return;
+    }
+    if (newP !== confP) {
+      msg.textContent = 'La confirmación no coincide con la nueva contraseña.';
+      return;
+    }
+
+    localStorage.setItem(STORAGE_KEY, newP);
+    msg.style.color = '#2a9d5c';
+    msg.textContent = '✓ Contraseña actualizada correctamente.';
+    setTimeout(function () { modal.style.display = 'none'; }, 1000);
+  });
+})();
 </script>
 </body>
 </html>
